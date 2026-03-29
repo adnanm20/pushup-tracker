@@ -32,11 +32,9 @@
       <p class="auth-switch">No account? <a href="/register">Create one</a></p>
     </div>
   </div>
-  <script>
-    // Remove the template-style error block if no error
-    document.querySelectorAll('p').forEach(p => {
-      if (p.textContent.includes('{{error}}')) p.remove();
-    });
-  </script>
+	<script>
+		const errEl = document.querySelector('.error-msg');
+		if (errEl && errEl.textContent.includes('{{error}}')) errEl.remove();
+	</script>
 </body>
 </html>

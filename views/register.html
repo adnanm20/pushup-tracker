@@ -32,10 +32,9 @@
       <p class="auth-switch">Already have an account? <a href="/login">Sign in</a></p>
     </div>
   </div>
-  <script>
-    document.querySelectorAll('p').forEach(p => {
-      if (p.textContent.includes('{{error}}')) p.remove();
-    });
-  </script>
+	<script>
+		const errEl = document.querySelector('.error-msg');
+		if (errEl && errEl.textContent.includes('{{error}}')) errEl.remove();
+	</script>
 </body>
 </html>

@@ -1,0 +1,35 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Admin Login</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=DM+Sans:wght@300;400;500;600&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/css/style.css">
+</head>
+<body class="auth-page">
+  <div class="auth-container">
+    <div class="auth-brand">
+      <div class="brand-icon">🔒</div>
+      <h1 class="brand-name">ADMIN<span>.</span></h1>
+      <p class="brand-sub">PushUp Tracker</p>
+    </div>
+    <div class="auth-card">
+      <h2>Admin Login</h2>
+      {{error_block}}
+      <form method="POST" action="/admin/login">
+        <div class="field">
+          <label>Username</label>
+          <input type="text" name="username" required autofocus>
+        </div>
+        <div class="field">
+          <label>Password</label>
+          <input type="password" name="password" required>
+        </div>
+        <button type="submit" class="btn-primary">Sign In</button>
+      </form>
+    </div>
+  </div>
+</body>
+</html>

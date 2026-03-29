@@ -166,9 +166,19 @@ app.post('/log',
     if (!errors.isEmpty()) return res.status(400).json({ error: 'Invalid count.' });
 
     const { count, note } = req.body;
-    db.prepare('INSERT INTO pushup_logs (user_id, count, note) VALUES (?, ?, ?)').run(
-      req.session.userId, parseInt(count), note || null
-    );
+		const loggedAt = req.body.logged_at
+			? new Date(req.body.logged_at).toISOString().replace('T', ' ').slice(0, 19)
+			: null;
+
+		if (loggedAt) {
+			db.prepare('INSERT INTO pushup_logs (user_id, count, note, logged_at) VALUES (?, ?, ?, ?)').run(
+				req.session.userId, parseInt(count), note || null, loggedAt
+			);
+		} else {
+			db.prepare('INSERT INTO pushup_logs (user_id, count, note) VALUES (?, ?, ?)').run(
+				req.session.userId, parseInt(count), note || null
+			);
+		}
     res.json({ success: true });
   }
 );
@@ -231,9 +241,111 @@ app.patch('/log/:id', requireAuth,
     const log = db.prepare('SELECT user_id FROM pushup_logs WHERE id = ?').get(req.params.id);
     if (!log || log.user_id !== req.session.userId) return res.status(403).json({ error: 'Forbidden' });
 
-    db.prepare('UPDATE pushup_logs SET count = ?, note = ? WHERE id = ?').run(
-      parseInt(req.body.count), req.body.note || null, req.params.id
-    );
+		const loggedAt = req.body.logged_at
+			? new Date(req.body.logged_at).toISOString().replace('T', ' ').slice(0, 19)
+			: null;
+
+		if (loggedAt) {
+			db.prepare('UPDATE pushup_logs SET count = ?, note = ?, logged_at = ? WHERE id = ?').run(
+				parseInt(req.body.count), req.body.note || null, loggedAt, req.params.id
+			);
+		} else {
+			db.prepare('UPDATE pushup_logs SET count = ?, note = ? WHERE id = ?').run(
+				parseInt(req.body.count), req.body.note || null, req.params.id
+			);
+		}
+    res.json({ success: true });
+  }
+);
+
+// ─── ADMIN ────────────────────────────────────────────────────────────────────
+
+function requireAdmin(req, res, next) {
+  if (!req.session.isAdmin) return res.redirect('/admin/login');
+  next();
+}
+
+app.get('/admin/login', (req, res) => {
+  if (req.session.isAdmin) return res.redirect('/admin');
+  render(res, 'admin-login', { error_block: '' });
+});
+
+app.post('/admin/login', (req, res) => {
+  const { username, password } = req.body;
+  if (
+    username === process.env.ADMIN_USER &&
+    password === process.env.ADMIN_PASS
+  ) {
+    req.session.isAdmin = true;
+    return res.redirect('/admin');
+  }
+  render(res, 'admin-login', { error_block: '<p class="error-msg">Invalid admin credentials.</p>' });
+});
+
+app.post('/admin/logout', (req, res) => {
+  req.session.isAdmin = false;
+  res.redirect('/admin/login');
+});
+
+app.get('/admin', requireAdmin, (req, res) => {
+  const users = db.prepare(`
+    SELECT
+      u.id,
+      u.username,
+      u.daily_goal,
+      u.created_at,
+      COUNT(p.id) as log_count,
+      COALESCE(SUM(p.count), 0) as total_pushups,
+      COALESCE(SUM(CASE WHEN date(p.logged_at) = date('now') THEN p.count ELSE 0 END), 0) as today_pushups
+    FROM users u
+    LEFT JOIN pushup_logs p ON p.user_id = u.id
+    GROUP BY u.id
+    ORDER BY u.created_at DESC
+  `).all();
+
+  render(res, 'admin', { users: JSON.stringify(users) });
+});
+
+app.delete('/admin/user/:id', requireAdmin, (req, res) => {
+  const id = parseInt(req.params.id);
+  db.prepare('DELETE FROM pushup_logs WHERE user_id = ?').run(id);
+  db.prepare('DELETE FROM users WHERE id = ?').run(id);
+  res.json({ success: true });
+});
+
+app.patch('/admin/user/:id/password', requireAdmin,
+  body('password').isLength({ min: 4 }),
+  (req, res) => {
+    const errors = validationResult(req);
+    if (!errors.isEmpty()) return res.status(400).json({ error: 'Password must be at least 4 characters.' });
+    const hash = bcrypt.hashSync(req.body.password, 10);
+    db.prepare('UPDATE users SET password = ? WHERE id = ?').run(hash, parseInt(req.params.id));
+    res.json({ success: true });
+  }
+);
+
+app.patch('/admin/user/:id/username', requireAdmin,
+  body('username').trim().isLength({ min: 2, max: 20 }).matches(/^[a-zA-Z0-9_]+$/),
+  (req, res) => {
+    const errors = validationResult(req);
+    if (!errors.isEmpty()) return res.status(400).json({ error: 'Invalid username.' });
+    const existing = db.prepare('SELECT id FROM users WHERE username = ? AND id != ?').get(req.body.username, parseInt(req.params.id));
+    if (existing) return res.status(400).json({ error: 'Username already taken.' });
+    db.prepare('UPDATE users SET username = ? WHERE id = ?').run(req.body.username, parseInt(req.params.id));
+    res.json({ success: true });
+  }
+);
+
+app.post('/admin/user', requireAdmin,
+  body('username').trim().isLength({ min: 2, max: 20 }).matches(/^[a-zA-Z0-9_]+$/),
+  body('password').isLength({ min: 4 }),
+  (req, res) => {
+    const errors = validationResult(req);
+    if (!errors.isEmpty()) return res.status(400).json({ error: 'Invalid username or password too short.' });
+    const existing = db.prepare('SELECT id FROM users WHERE username = ?').get(req.body.username);
+    if (existing) return res.status(400).json({ error: 'Username already taken.' });
+    const hash = bcrypt.hashSync(req.body.password, 10);
+    db.prepare('INSERT INTO users (username, password) VALUES (?, ?)').run(req.body.username, hash);
     res.json({ success: true });
   }
 );

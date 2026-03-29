@@ -39,11 +39,12 @@
           <button class="quick-btn" data-count="50">+50</button>
           <button class="quick-btn" data-count="100">+100</button>
         </div>
-        <div class="custom-log">
-          <input type="number" id="customCount" placeholder="Custom amount" min="1" max="10000">
-          <input type="text" id="customNote" placeholder="Note (optional)">
-          <button class="btn-log" id="logBtn">LOG IT</button>
-        </div>
+				<div class="custom-log">
+					<input type="number" id="customCount" placeholder="Custom amount" min="1" max="10000">
+					<input type="text" id="customNote" placeholder="Note (optional)">
+					<input type="datetime-local" id="customDate">
+					<button class="btn-log" id="logBtn">LOG IT</button>
+				</div>
       </div>
 
       <div class="goal-bar-wrap">
@@ -154,34 +155,36 @@
       if (e.key === 'Enter') document.getElementById('logBtn').click();
     });
 
-    async function logPushups(count, note = '') {
-      const btn = document.getElementById('logBtn');
-      btn.disabled = true;
+		async function logPushups(count, note = '') {
+			const btn = document.getElementById('logBtn');
+			btn.disabled = true;
 
-      const res = await fetch('/log', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-        body: `count=${count}&note=${encodeURIComponent(note)}`
-      });
-      const data = await res.json();
-      btn.disabled = false;
+			const dateVal = document.getElementById('customDate').value;
 
-      if (data.success) {
-        todayTotal += count;
-        updateCounter(todayTotal);
-        updateGoalBar(todayTotal, currentGoal);
-        document.getElementById('statToday').textContent = todayTotal;
-        document.getElementById('customCount').value = '';
-        document.getElementById('customNote').value = '';
-        showToast(`+${count} logged! 💪`);
-        // Animate quick button
-        animatePop(document.querySelector(`.quick-btn[data-count="${count}"]`));
-      } else {
-        showToast('Error logging pushups', false);
-      }
-    }
+			const res = await fetch('/log', {
+				method: 'POST',
+				headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+				body: `count=${count}&note=${encodeURIComponent(note)}&logged_at=${encodeURIComponent(dateVal)}`
+			});
+			const data = await res.json();
+			btn.disabled = false;
 
-    // ── Goal ──────────────────────────────────────────────────────────────────
+			if (data.success) {
+				todayTotal += count;
+				updateCounter(todayTotal);
+				updateGoalBar(todayTotal, currentGoal);
+				document.getElementById('statToday').textContent = todayTotal;
+				document.getElementById('customCount').value = '';
+				document.getElementById('customNote').value = '';
+				document.getElementById('customDate').value = '';
+				showToast(`+${count} logged! 💪`);
+				animatePop(document.querySelector(`.quick-btn[data-count="${count}"]`));
+			} else {
+				showToast('Error logging pushups', false);
+			}
+		}
+
+		// ── Goal ──────────────────────────────────────────────────────────────────
     document.getElementById('setGoalBtn').addEventListener('click', async () => {
       const val = parseInt(document.getElementById('goalInput').value);
       if (!val || val < 1) return showToast('Enter a valid goal', false);

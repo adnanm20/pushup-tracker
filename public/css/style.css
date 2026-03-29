@@ -666,3 +666,19 @@ a:hover { text-decoration: underline; }
   background: #ff3b3b;
   color: #fff;
 }
+
+input[type="datetime-local"] {
+  background: var(--bg3);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 0.65rem 1rem;
+  color: var(--text);
+  font-family: var(--font-body);
+  font-size: 0.95rem;
+  color-scheme: dark;
+}
+
+input[type="datetime-local"]:focus {
+  outline: none;
+  border-color: var(--accent);
+}

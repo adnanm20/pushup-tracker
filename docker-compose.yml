@@ -12,3 +12,5 @@ services:
       - PORT=3000
       - DB_PATH=/data
       - SESSION_SECRET=change-this-to-a-long-random-secret
+      - ADMIN_USER=admin
+      - ADMIN_PASS=changeme

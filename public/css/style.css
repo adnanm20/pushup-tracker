@@ -622,3 +622,47 @@ a:hover { text-decoration: underline; }
   .custom-log { flex-direction: column; }
   #customCount, #customNote { width: 100%; }
 }
+
+/* ── Modal ────────────────────────────────────────────────── */
+.modal-overlay {
+  position: fixed;
+  inset: 0;
+  background: #000000bb;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 500;
+}
+
+.modal {
+  background: var(--bg2);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 2rem;
+  width: 100%;
+  max-width: 400px;
+}
+
+.modal h3 {
+  font-family: var(--font-display);
+  font-size: 1.4rem;
+  letter-spacing: 2px;
+  margin-bottom: 1.25rem;
+}
+
+.modal-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 0.75rem;
+  margin-top: 1.25rem;
+}
+
+.btn-danger {
+  border-color: #ff3b3b;
+  color: #ff6b6b;
+}
+
+.btn-danger:hover {
+  background: #ff3b3b;
+  color: #fff;
+}

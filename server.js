@@ -199,6 +199,45 @@ app.get('/api/stats', requireAuth, (req, res) => {
   res.json({ today: todayTotal, goal: user.daily_goal });
 });
 
+// ─── MANAGE LOGS ──────────────────────────────────────────────────────────────
+
+app.get('/logs', requireAuth, (req, res) => {
+  const logs = db.prepare(`
+    SELECT id, count, note, logged_at FROM pushup_logs
+    WHERE user_id = ? ORDER BY logged_at DESC
+  `).all(req.session.userId);
+
+  const user = db.prepare('SELECT username FROM users WHERE id = ?').get(req.session.userId);
+
+  render(res, 'logs', {
+    username: user.username,
+    logs: JSON.stringify(logs)
+  });
+});
+
+app.delete('/log/:id', requireAuth, (req, res) => {
+  const log = db.prepare('SELECT user_id FROM pushup_logs WHERE id = ?').get(req.params.id);
+  if (!log || log.user_id !== req.session.userId) return res.status(403).json({ error: 'Forbidden' });
+  db.prepare('DELETE FROM pushup_logs WHERE id = ?').run(req.params.id);
+  res.json({ success: true });
+});
+
+app.patch('/log/:id', requireAuth,
+  body('count').isInt({ min: 1, max: 10000 }),
+  (req, res) => {
+    const errors = validationResult(req);
+    if (!errors.isEmpty()) return res.status(400).json({ error: 'Invalid count.' });
+
+    const log = db.prepare('SELECT user_id FROM pushup_logs WHERE id = ?').get(req.params.id);
+    if (!log || log.user_id !== req.session.userId) return res.status(403).json({ error: 'Forbidden' });
+
+    db.prepare('UPDATE pushup_logs SET count = ?, note = ? WHERE id = ?').run(
+      parseInt(req.body.count), req.body.note || null, req.params.id
+    );
+    res.json({ success: true });
+  }
+);
+
 app.listen(PORT, () => {
   console.log(`🏋️  Pushup Tracker running on port ${PORT}`);
 });

@@ -1,0 +1,171 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>PushUp Tracker — My Logs</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=DM+Sans:wght@300;400;500;600&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/css/style.css">
+</head>
+<body class="dashboard-page">
+
+  <header class="topbar">
+    <div class="topbar-brand">💪 <span class="brand-name-sm">PUSHUP</span></div>
+    <div class="topbar-user">
+      <a href="/dashboard" class="btn-logout">← Dashboard</a>
+      <span class="topbar-username">{{username}}</span>
+      <form method="POST" action="/logout" style="display:inline">
+        <button type="submit" class="btn-logout">Sign out</button>
+      </form>
+    </div>
+  </header>
+
+  <main class="dashboard">
+    <section class="leaderboard-section">
+      <h3>📋 My Logs</h3>
+      <p style="color:var(--muted);font-size:0.9rem;margin-bottom:1rem;" id="countLabel"></p>
+
+      <div class="lb-table-wrap">
+        <table class="lb-table">
+          <thead>
+            <tr>
+              <th>Date &amp; Time</th>
+              <th>Count</th>
+              <th>Note</th>
+              <th>Actions</th>
+            </tr>
+          </thead>
+          <tbody id="logsBody"></tbody>
+        </table>
+      </div>
+    </section>
+  </main>
+
+  <!-- Edit Modal -->
+  <div id="modalOverlay" class="modal-overlay" style="display:none">
+    <div class="modal">
+      <h3>Edit Entry</h3>
+      <div class="field">
+        <label>Count</label>
+        <input type="number" id="editCount" min="1" max="10000">
+      </div>
+      <div class="field">
+        <label>Note</label>
+        <input type="text" id="editNote" placeholder="Optional note">
+      </div>
+      <div class="modal-actions">
+        <button class="btn-sm" id="cancelEdit">Cancel</button>
+        <button class="btn-log" id="saveEdit">Save</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="toast" id="toast"></div>
+
+  <script>
+    const LOGS = {{logs}};
+    let editingId = null;
+
+    document.getElementById('countLabel').textContent = `${LOGS.length} total entr${LOGS.length === 1 ? 'y' : 'ies'}`;
+
+    function esc(str) {
+      return String(str || '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+    }
+
+    function formatDate(str) {
+      const d = new Date(str + 'Z');
+      return d.toLocaleString();
+    }
+
+    function showToast(msg, ok = true) {
+      const t = document.getElementById('toast');
+      t.textContent = msg;
+      t.className = 'toast ' + (ok ? 'toast-ok' : 'toast-err') + ' show';
+      setTimeout(() => t.classList.remove('show'), 2500);
+    }
+
+    function renderTable() {
+      const tbody = document.getElementById('logsBody');
+      tbody.innerHTML = '';
+
+      if (LOGS.length === 0) {
+        tbody.innerHTML = '<tr><td colspan="4" style="text-align:center;color:var(--muted);padding:2rem">No logs yet.</td></tr>';
+        return;
+      }
+
+      LOGS.forEach(log => {
+        const tr = document.createElement('tr');
+        tr.id = `row-${log.id}`;
+        tr.innerHTML = `
+					<td style="color:var(--muted);font-size:0.85rem;white-space:nowrap">${formatDate(log.logged_at)}</td>
+					<td><strong style="color:var(--accent);font-family:var(--font-display);font-size:1.2rem">${log.count}</strong></td>
+					<td style="color:var(--muted)">${esc(log.note)}</td>
+					<td>
+						<div style="display:flex;gap:0.5rem">
+							<button class="btn-sm" data-id="${log.id}" data-count="${log.count}" data-note="${esc(log.note)}" onclick="openEdit(this)">Edit</button>
+							<button class="btn-sm btn-danger" onclick="deleteLog(${log.id})">Delete</button>
+						</div>
+					</td>
+        `;
+        tbody.appendChild(tr);
+      });
+    }
+
+    async function deleteLog(id) {
+      if (!confirm('Delete this entry?')) return;
+      const res = await fetch(`/log/${id}`, { method: 'DELETE' });
+      const data = await res.json();
+      if (data.success) {
+        const idx = LOGS.findIndex(l => l.id === id);
+        if (idx !== -1) LOGS.splice(idx, 1);
+        document.getElementById('countLabel').textContent = `${LOGS.length} total entr${LOGS.length === 1 ? 'y' : 'ies'}`;
+        renderTable();
+        showToast('Entry deleted.');
+      } else {
+        showToast('Error deleting entry.', false);
+      }
+    }
+
+		function openEdit(btn) {
+			editingId = parseInt(btn.dataset.id);
+			document.getElementById('editCount').value = btn.dataset.count;
+			document.getElementById('editNote').value = btn.dataset.note || '';
+			document.getElementById('modalOverlay').style.display = 'flex';
+			document.getElementById('editCount').focus();
+		}
+
+    document.getElementById('cancelEdit').addEventListener('click', () => {
+      document.getElementById('modalOverlay').style.display = 'none';
+    });
+
+    document.getElementById('modalOverlay').addEventListener('click', e => {
+      if (e.target === e.currentTarget) e.currentTarget.style.display = 'none';
+    });
+
+    document.getElementById('saveEdit').addEventListener('click', async () => {
+      const count = parseInt(document.getElementById('editCount').value);
+      const note = document.getElementById('editNote').value.trim();
+      if (!count || count < 1) return showToast('Enter a valid count.', false);
+
+      const res = await fetch(`/log/${editingId}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+        body: `count=${count}&note=${encodeURIComponent(note)}`
+      });
+      const data = await res.json();
+      if (data.success) {
+        const log = LOGS.find(l => l.id === editingId);
+        if (log) { log.count = count; log.note = note; }
+        document.getElementById('modalOverlay').style.display = 'none';
+        renderTable();
+        showToast('Entry updated!');
+      } else {
+        showToast('Error updating entry.', false);
+      }
+    });
+
+    renderTable();
+  </script>
+</body>
+</html>

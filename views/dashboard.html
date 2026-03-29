@@ -12,12 +12,13 @@
 
   <header class="topbar">
     <div class="topbar-brand">💪 <span class="brand-name-sm">PUSHUP</span></div>
-    <div class="topbar-user">
-      <span class="topbar-username">{{username}}</span>
-      <form method="POST" action="/logout" style="display:inline">
-        <button type="submit" class="btn-logout">Sign out</button>
-      </form>
-    </div>
+		<div class="topbar-user">
+			<a href="/logs" class="btn-logout">My Logs</a>
+			<span class="topbar-username">{{username}}</span>
+			<form method="POST" action="/logout" style="display:inline">
+				<button type="submit" class="btn-logout">Sign out</button>
+			</form>
+		</div>
   </header>
 
   <main class="dashboard">

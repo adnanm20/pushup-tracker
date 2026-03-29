@@ -1,0 +1,349 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>PushUp Tracker</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=DM+Sans:wght@300;400;500;600&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/css/style.css">
+</head>
+<body class="dashboard-page">
+
+  <header class="topbar">
+    <div class="topbar-brand">💪 <span class="brand-name-sm">PUSHUP</span></div>
+    <div class="topbar-user">
+      <span class="topbar-username">{{username}}</span>
+      <form method="POST" action="/logout" style="display:inline">
+        <button type="submit" class="btn-logout">Sign out</button>
+      </form>
+    </div>
+  </header>
+
+  <main class="dashboard">
+
+    <!-- BIG LOG BUTTON SECTION -->
+    <section class="log-section">
+      <div class="today-counter" id="todayCounter">
+        <div class="counter-num" id="todayNum">{{today_total}}</div>
+        <div class="counter-label">today</div>
+      </div>
+
+      <div class="log-controls">
+        <div class="quick-buttons">
+          <button class="quick-btn" data-count="1">+1</button>
+          <button class="quick-btn" data-count="5">+5</button>
+          <button class="quick-btn" data-count="10">+10</button>
+          <button class="quick-btn" data-count="20">+20</button>
+          <button class="quick-btn" data-count="50">+50</button>
+          <button class="quick-btn" data-count="100">+100</button>
+        </div>
+        <div class="custom-log">
+          <input type="number" id="customCount" placeholder="Custom amount" min="1" max="10000">
+          <input type="text" id="customNote" placeholder="Note (optional)">
+          <button class="btn-log" id="logBtn">LOG IT</button>
+        </div>
+      </div>
+
+      <div class="goal-bar-wrap">
+        <div class="goal-bar-header">
+          <span>Daily Goal: <strong id="goalDisplay">{{daily_goal}}</strong></span>
+          <span id="goalPct">{{goal_pct}}%</span>
+        </div>
+        <div class="goal-bar">
+          <div class="goal-bar-fill {{goal_met == '1' ? 'goal-met' : ''}}" id="goalFill" style="width: {{goal_pct}}%"></div>
+        </div>
+        <div class="goal-edit">
+          <input type="number" id="goalInput" placeholder="Set daily goal" min="1" max="100000">
+          <button class="btn-sm" id="setGoalBtn">Set Goal</button>
+        </div>
+      </div>
+
+      <div class="toast" id="toast"></div>
+    </section>
+
+    <!-- STATS ROW -->
+    <section class="stats-row">
+      <div class="stat-card">
+        <div class="stat-num">{{all_time_total}}</div>
+        <div class="stat-label">All-time pushups</div>
+      </div>
+      <div class="stat-card accent">
+        <div class="stat-num" id="statToday">{{today_total}}</div>
+        <div class="stat-label">Today</div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-num">{{daily_goal}}</div>
+        <div class="stat-label">Daily goal</div>
+      </div>
+    </section>
+
+    <!-- CHARTS -->
+    <section class="charts-section">
+      <div class="chart-card">
+        <h3>Your Last 14 Days</h3>
+        <canvas id="barChart"></canvas>
+      </div>
+      <div class="chart-card">
+        <h3>Leaderboard — Today vs All-Time</h3>
+        <canvas id="leaderChart"></canvas>
+      </div>
+    </section>
+
+    <!-- LEADERBOARD TABLE -->
+    <section class="leaderboard-section">
+      <h3>🏆 Leaderboard</h3>
+      <div class="lb-table-wrap">
+        <table class="lb-table">
+          <thead>
+            <tr>
+              <th>#</th>
+              <th>Username</th>
+              <th>Today</th>
+              <th>Goal</th>
+              <th>Progress</th>
+              <th>All-Time</th>
+            </tr>
+          </thead>
+          <tbody id="lbBody"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- RECENT LOGS -->
+    <section class="recent-section">
+      <h3>Recent Activity</h3>
+      <div id="recentList" class="recent-list"></div>
+    </section>
+
+  </main>
+
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+  <script>
+    // ── Data from server ──────────────────────────────────────────────────────
+    const DAILY_DATA   = {{daily_data}};
+    const LEADERBOARD  = {{leaderboard}};
+    const RECENT_LOGS  = {{recent_logs}};
+    const ME           = "{{username}}";
+    let currentGoal    = {{daily_goal}};
+    let todayTotal     = {{today_total}};
+    const goalMet      = {{goal_met}} === 1;
+
+    // ── Toast ─────────────────────────────────────────────────────────────────
+    function showToast(msg, ok = true) {
+      const t = document.getElementById('toast');
+      t.textContent = msg;
+      t.className = 'toast ' + (ok ? 'toast-ok' : 'toast-err') + ' show';
+      setTimeout(() => t.classList.remove('show'), 2500);
+    }
+
+    // ── Quick buttons ─────────────────────────────────────────────────────────
+    document.querySelectorAll('.quick-btn').forEach(btn => {
+      btn.addEventListener('click', () => logPushups(parseInt(btn.dataset.count)));
+    });
+
+    document.getElementById('logBtn').addEventListener('click', () => {
+      const val = parseInt(document.getElementById('customCount').value);
+      const note = document.getElementById('customNote').value.trim();
+      if (!val || val < 1) return showToast('Enter a valid number', false);
+      logPushups(val, note);
+    });
+
+    document.getElementById('customCount').addEventListener('keydown', e => {
+      if (e.key === 'Enter') document.getElementById('logBtn').click();
+    });
+
+    async function logPushups(count, note = '') {
+      const btn = document.getElementById('logBtn');
+      btn.disabled = true;
+
+      const res = await fetch('/log', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+        body: `count=${count}&note=${encodeURIComponent(note)}`
+      });
+      const data = await res.json();
+      btn.disabled = false;
+
+      if (data.success) {
+        todayTotal += count;
+        updateCounter(todayTotal);
+        updateGoalBar(todayTotal, currentGoal);
+        document.getElementById('statToday').textContent = todayTotal;
+        document.getElementById('customCount').value = '';
+        document.getElementById('customNote').value = '';
+        showToast(`+${count} logged! 💪`);
+        // Animate quick button
+        animatePop(document.querySelector(`.quick-btn[data-count="${count}"]`));
+      } else {
+        showToast('Error logging pushups', false);
+      }
+    }
+
+    // ── Goal ──────────────────────────────────────────────────────────────────
+    document.getElementById('setGoalBtn').addEventListener('click', async () => {
+      const val = parseInt(document.getElementById('goalInput').value);
+      if (!val || val < 1) return showToast('Enter a valid goal', false);
+      const res = await fetch('/goal', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+        body: `daily_goal=${val}`
+      });
+      const data = await res.json();
+      if (data.success) {
+        currentGoal = val;
+        document.getElementById('goalDisplay').textContent = val;
+        document.getElementById('goalInput').value = '';
+        updateGoalBar(todayTotal, val);
+        showToast('Goal updated!');
+      }
+    });
+
+    // ── UI Updates ────────────────────────────────────────────────────────────
+    function updateCounter(n) {
+      const el = document.getElementById('todayNum');
+      el.textContent = n;
+      el.classList.add('pop');
+      setTimeout(() => el.classList.remove('pop'), 400);
+    }
+
+    function updateGoalBar(today, goal) {
+      const pct = Math.min(100, Math.round((today / goal) * 100));
+      const fill = document.getElementById('goalFill');
+      fill.style.width = pct + '%';
+      fill.classList.toggle('goal-met', today >= goal);
+      document.getElementById('goalPct').textContent = pct + '%';
+    }
+
+    function animatePop(el) {
+      if (!el) return;
+      el.classList.add('pop');
+      setTimeout(() => el.classList.remove('pop'), 300);
+    }
+
+    // ── Leaderboard Table ─────────────────────────────────────────────────────
+    const lbBody = document.getElementById('lbBody');
+    LEADERBOARD.forEach((row, i) => {
+      const isMe = row.username === ME;
+      const pct = Math.min(100, Math.round((row.today / row.daily_goal) * 100));
+      const tr = document.createElement('tr');
+      if (isMe) tr.className = 'lb-me';
+      tr.innerHTML = `
+        <td class="lb-rank">${i === 0 ? '🥇' : i === 1 ? '🥈' : i === 2 ? '🥉' : i + 1}</td>
+        <td class="lb-name">${esc(row.username)}${isMe ? ' <span class="you-badge">you</span>' : ''}</td>
+        <td class="lb-today"><strong>${row.today}</strong></td>
+        <td class="lb-goal">${row.daily_goal}</td>
+        <td class="lb-bar-cell"><div class="mini-bar"><div class="mini-fill ${row.today >= row.daily_goal ? 'met' : ''}" style="width:${pct}%"></div></div><span>${pct}%</span></td>
+        <td class="lb-alltime">${row.all_time}</td>
+      `;
+      lbBody.appendChild(tr);
+    });
+
+    // ── Recent Logs ───────────────────────────────────────────────────────────
+    const recentList = document.getElementById('recentList');
+    if (RECENT_LOGS.length === 0) {
+      recentList.innerHTML = '<p class="empty">No logs yet. Start pushing! 💪</p>';
+    } else {
+      RECENT_LOGS.forEach(log => {
+        const div = document.createElement('div');
+        div.className = 'recent-item';
+        const d = new Date(log.logged_at + 'Z');
+        div.innerHTML = `
+          <span class="recent-count">+${log.count}</span>
+          <span class="recent-note">${esc(log.note || '')}</span>
+          <span class="recent-time">${formatTime(d)}</span>
+        `;
+        recentList.appendChild(div);
+      });
+    }
+
+    function esc(str) {
+      return String(str).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+    }
+
+    function formatTime(d) {
+      const now = new Date();
+      const diff = Math.floor((now - d) / 60000);
+      if (diff < 1) return 'just now';
+      if (diff < 60) return `${diff}m ago`;
+      if (diff < 1440) return `${Math.floor(diff/60)}h ago`;
+      return d.toLocaleDateString();
+    }
+
+    // ── Charts ────────────────────────────────────────────────────────────────
+    Chart.defaults.color = '#aaa';
+    Chart.defaults.font.family = "'DM Sans', sans-serif";
+
+    // Bar chart — 14 days
+    const labels14 = DAILY_DATA.map(d => {
+      const dt = new Date(d.day);
+      return dt.toLocaleDateString('en', { month: 'short', day: 'numeric' });
+    });
+    const vals14 = DAILY_DATA.map(d => d.total);
+
+    new Chart(document.getElementById('barChart'), {
+      type: 'bar',
+      data: {
+        labels: labels14,
+        datasets: [{
+          label: 'Pushups',
+          data: vals14,
+          backgroundColor: ctx => {
+            const g = ctx.chart.ctx.createLinearGradient(0, 0, 0, 300);
+            g.addColorStop(0, '#ff6b35');
+            g.addColorStop(1, '#ff6b3544');
+            return g;
+          },
+          borderColor: '#ff6b35',
+          borderWidth: 2,
+          borderRadius: 6,
+        }]
+      },
+      options: {
+        responsive: true,
+        plugins: { legend: { display: false } },
+        scales: {
+          y: { beginAtZero: true, grid: { color: '#ffffff11' }, ticks: { color: '#888' } },
+          x: { grid: { display: false }, ticks: { color: '#888' } }
+        }
+      }
+    });
+
+    // Leaderboard chart — top 8
+    const topLb = LEADERBOARD.slice(0, 8);
+    const lbColors = topLb.map(r => r.username === ME ? '#ff6b35' : '#4a9eff');
+    new Chart(document.getElementById('leaderChart'), {
+      type: 'bar',
+      data: {
+        labels: topLb.map(r => r.username),
+        datasets: [
+          {
+            label: 'Today',
+            data: topLb.map(r => r.today),
+            backgroundColor: lbColors.map(c => c + 'cc'),
+            borderColor: lbColors,
+            borderWidth: 2,
+            borderRadius: 4,
+          },
+          {
+            label: 'All-Time',
+            data: topLb.map(r => r.all_time),
+            backgroundColor: '#ffffff11',
+            borderColor: '#555',
+            borderWidth: 1,
+            borderRadius: 4,
+          }
+        ]
+      },
+      options: {
+        responsive: true,
+        plugins: { legend: { labels: { color: '#aaa' } } },
+        scales: {
+          y: { beginAtZero: true, grid: { color: '#ffffff11' }, ticks: { color: '#888' } },
+          x: { grid: { display: false }, ticks: { color: '#aaa' } }
+        }
+      }
+    });
+  </script>
+</body>
+</html>

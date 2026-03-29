@@ -1,0 +1,14 @@
+services:
+  pushup-tracker:
+    build: .
+    container_name: pushup-tracker
+    restart: unless-stopped
+    ports:
+      - "3000:3000"
+    volumes:
+      - ./data:/data
+    environment:
+      - NODE_ENV=production
+      - PORT=3000
+      - DB_PATH=/data
+      - SESSION_SECRET=change-this-to-a-long-random-secret
